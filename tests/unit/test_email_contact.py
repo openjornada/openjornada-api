@@ -23,7 +23,9 @@ from api import manage_api_users
 from api.database import resolve_contact_email
 from api.models.change_requests import ChangeRequestStatus, ChangeRequestUpdate
 from api.models.settings import DEFAULT_CONTACT_EMAIL
-from api.routers import change_requests, shift_plans
+from api.models.workers import WorkerBulkImportRequest, WorkerImportRow
+from api.routers import change_requests, shift_plans, workers
+from api.routers.settings import _build_settings_response
 
 CONTACT = "help@example.com"
 
@@ -148,3 +150,65 @@ async def test_missing_contact_uses_settings_default(
     """New installations and incomplete settings use the same default."""
     database.Settings.find_one.return_value = settings
     assert await resolve_contact_email(database) == DEFAULT_CONTACT_EMAIL
+
+
+@pytest.mark.parametrize(
+    "fields,expected",
+    [
+        ({"sms_reminder_templates": {}}, DEFAULT_CONTACT_EMAIL),
+        ({"contact_email": ""}, DEFAULT_CONTACT_EMAIL),
+        ({"contact_email": CONTACT}, CONTACT),
+    ],
+)
+def test_settings_response_contact(fields: dict, expected: str) -> None:
+    response = _build_settings_response({"_id": ObjectId(), **fields})
+    assert response.contact_email == expected
+
+
+@pytest.mark.parametrize(
+    "dry_run,welcome", [(False, True), (True, True), (False, False)]
+)
+async def test_bulk_import_contact_lookup(
+    database: MagicMock, dry_run: bool, welcome: bool
+) -> None:
+    request = WorkerBulkImportRequest(
+        rows=[
+            WorkerImportRow(
+                first_name="Test",
+                last_name="Worker",
+                email=f"worker{i}@example.com",
+                id_number=str(i),
+                company_names=["Example"],
+            )
+            for i in range(2)
+        ],
+        dry_run=dry_run,
+        send_welcome_email=welcome,
+    )
+    database.Workers.find_one = AsyncMock(return_value=None)
+    database.Workers.insert_one = AsyncMock(
+        return_value=SimpleNamespace(inserted_id=ObjectId())
+    )
+    database.Workers.update_one = AsyncMock()
+    with (
+        patch.object(workers, "db", database),
+        patch.object(
+            workers, "_build_company_name_cache", return_value={"example": ["1"]}
+        ),
+        patch.object(workers, "get_password_hash", return_value="hash"),
+        patch.object(workers, "resolve_company_locale", return_value="es"),
+        patch.object(workers.email_service, "send_welcome_email") as send,
+    ):
+        result = await workers.bulk_import_workers(
+            request, current_user=SimpleNamespace(username="admin")
+        )
+    assert result.created == 2
+    if welcome and not dry_run:
+        database.Settings.find_one.assert_awaited_once()
+        assert [c.kwargs["contact_email"] for c in send.await_args_list] == [
+            CONTACT,
+            CONTACT,
+        ]
+    else:
+        database.Settings.find_one.assert_not_awaited()
+        send.assert_not_awaited()

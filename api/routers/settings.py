@@ -72,7 +72,7 @@ def _build_settings_response(settings: dict) -> SettingsResponse:
 
     return SettingsResponse(
         id=str(settings["_id"]),
-        contact_email=settings["contact_email"],
+        contact_email=settings.get("contact_email") or DEFAULT_CONTACT_EMAIL,
         backup_config=backup_config_response,
         sms_provider_config=sms_provider_response
     )

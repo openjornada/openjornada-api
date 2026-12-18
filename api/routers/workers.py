@@ -52,7 +52,9 @@ logger = logging.getLogger(__name__)
 _email_adapter = TypeAdapter(EmailStr)
 
 
-async def _send_welcome_email_to_worker(created_worker: dict):
+async def _send_welcome_email_to_worker(
+    created_worker: dict, contact_email: Optional[str] = None
+):
     """Generate a password-reset token and send the welcome email (best-effort).
 
     Shared by create_worker and the bulk import. An email failure never
@@ -69,7 +71,8 @@ async def _send_welcome_email_to_worker(created_worker: dict):
         }}
     )
 
-    contact_email = await resolve_contact_email(db)
+    if contact_email is None:
+        contact_email = await resolve_contact_email(db)
     import os
     webapp_url = os.getenv("WEBAPP_URL", "http://localhost:5173")
 
@@ -266,6 +269,9 @@ async def bulk_import_workers(
         if name.strip()
     }
     company_cache = await _build_company_name_cache(distinct_names)
+    contact_email = None
+    if request.send_welcome_email and not request.dry_run:
+        contact_email = await resolve_contact_email(db)
 
     results: List[WorkerImportRowResult] = []
     seen_emails = set()
@@ -349,7 +355,7 @@ async def bulk_import_workers(
             inserted = await db.Workers.insert_one(worker_data)
             if request.send_welcome_email:
                 worker_data["_id"] = inserted.inserted_id
-                await _send_welcome_email_to_worker(worker_data)
+                await _send_welcome_email_to_worker(worker_data, contact_email=contact_email)
 
         seen_emails.add(email)
         seen_id_numbers.add(id_number)
