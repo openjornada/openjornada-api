@@ -1,8 +1,12 @@
 from fastapi import APIRouter, Depends
 
 from ..models.settings import (
-    SettingsResponse, SettingsUpdate, BackupConfigResponse,
-    BackupConfigInput, BackupSchedule
+    DEFAULT_CONTACT_EMAIL,
+    SettingsResponse,
+    SettingsUpdate,
+    BackupConfigResponse,
+    BackupConfigInput,
+    BackupSchedule,
 )
 from ..models.sms import SmsProviderConfigInput, SmsProviderConfigResponse
 from ..models.auth import APIUser
@@ -85,9 +89,7 @@ async def get_settings(current_user: APIUser = Depends(PermissionChecker("view_s
 
     # If no settings exist, create default
     if not settings:
-        default_settings = {
-            "contact_email": "support@openjornada.es"
-        }
+        default_settings = {"contact_email": DEFAULT_CONTACT_EMAIL}
         result = await db.Settings.insert_one(default_settings)
         settings = await db.Settings.find_one({"_id": result.inserted_id})
 
@@ -108,9 +110,7 @@ async def update_settings(
 
     if not settings:
         # Create default settings first
-        default_settings = {
-            "contact_email": "support@openjornada.es"
-        }
+        default_settings = {"contact_email": DEFAULT_CONTACT_EMAIL}
         result = await db.Settings.insert_one(default_settings)
         settings = await db.Settings.find_one({"_id": result.inserted_id})
 

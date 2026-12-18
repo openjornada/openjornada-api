@@ -36,7 +36,7 @@ from ..models.i18n import (
     resolve_notification_locale,
     resolve_worker_ui_locale,
 )
-from ..database import db, convert_id
+from ..database import db, convert_id, resolve_contact_email
 from ..auth.auth_handler import get_password_hash, verify_password
 from ..auth.permissions import PermissionChecker
 from ..auth.subscription_guard import require_active_subscription
@@ -69,8 +69,7 @@ async def _send_welcome_email_to_worker(created_worker: dict):
         }}
     )
 
-    settings = await db.Settings.find_one()
-    contact_email = settings.get("contact_email", "support@openjornada.es") if settings else "support@openjornada.es"
+    contact_email = await resolve_contact_email(db)
     import os
     webapp_url = os.getenv("WEBAPP_URL", "http://localhost:5173")
 
@@ -1000,8 +999,7 @@ async def forgot_password(request: ForgotPasswordRequest):
 
         # Get settings for contact_email and URLs from environment
         logger.info("[FORGOT-PASSWORD] Fetching settings from database...")
-        settings = await db.Settings.find_one()
-        contact_email = settings.get("contact_email", "support@openjornada.es") if settings else "support@openjornada.es"
+        contact_email = await resolve_contact_email(db)
 
         # Get URLs from environment variables
         import os
